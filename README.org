@@ -127,12 +127,3 @@ codec8件、模擬adapter13件、遅延load1件、package導入と両load順序�
 開発元では隔離HTTPSの保存済み応答喪失・再送/重複防止・不一致応答拒否・別udへの適用も確認。
 このHTTPS試験では中央履歴の保存後、中央辞書適用は意図的に保留した。中央辞書適用完了の検証とは区別する。
 本リポジトリの統合試験はローカル辞書と同期操作適用までで、HTTPSサーバーfixtureは含めない。
-
-* 他クライアントへの実装・Windows向け引継ぎ
-[[file:PORTING.org][PORTING.org]]に、Tamago for Windowsへ渡す共通仕様と実装・試験の進め方をまとめています。
-コードポイント配列の入出力例はtests/codec-vectors.json、EUCで残せる文字集合はtests/euc-repertoire.jsonです。
-Windows IME側の対応が完了したことを示す文書ではありません。
-#+begin_src sh
-emacs -Q --batch -l tests/codec-vectors-tests.el -f ert-run-tests-batch-and-exit
-#+end_src
-これらはv0.1.0公開後のmainに追加した引継ぎ資料です。v0.1.0のRelease/tagの配布物は変更していません。
