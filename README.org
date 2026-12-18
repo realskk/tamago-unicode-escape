@@ -1,0 +1,129 @@
+#+title: tamago-unicode-escape 0.1.0
+#+language: ja
+
+* 概要
+EUCベースのFreeWnn辞書で直接扱えないUnicode文字・IVSを登録し、Tamagoで表示・確定する追加パッケージ。
+辞書・通信にはEUCで表現可能なエスケープ表記を保存し、対応クライアントでUnicodeへ戻す。
+Tamago本体やFreeWnn本体のUnicode化は行わない。GPL-2.0-or-later（COPYING参照）。
+
+0.1.0はプレビュー版。Emacs31.1 / FreeBSD、Emacs30.2 / WSLのX版で実変換・表示を確認した。
+端末ではUnicodeの表示幅がずれる場合があるため、候補をescape表示にする設定を用意している。
+仕様と制約はSPEC.orgを参照。未対応の操作は変更前に停止する。
+
+* 必要なもの
+- Emacs30.1以降。
+- 日本語Wnnに接続できるTamago。確認した本体はtamago-yaki0.1.0。
+  https://github.com/realskk/tamago-yaki
+- 日本語FreeWnnと既存の読み・辞書設定。
+- Unicodeの単語登録にはwnn-sync-toroku-stringを使うWnnSync。0.13.2、0.14.0で追加検証。
+  https://github.com/realskk/wnn-sync
+
+候補表示・確定にはWnnSyncの通信サービスは不要。登録adapterはWnnSyncの登録入口に接続する。
+requireだけではTamagoを読み込まず、modeも有効にならず、サーバーにも接続しない。
+裸のegg-toroku-stringへの自動エスケープは実装していない。tsunagiや他版Tamagoは未確認。
+
+* インストール
+Releaseのpackage.el用tarを使う。GitHubの自動生成Source code archiveとは異なる。
+https://github.com/realskk/tamago-unicode-escape/releases/tag/v0.1.0
+
+tamago-yaki0.1.0を~/.emacs.d/elpaへ導入済みの環境では、次の補助スクリプトを利用できる。
+#+begin_src sh
+mkdir -p ~/tmp/codex
+curl -fL -o ~/tmp/codex/tue-install-release.py \
+  https://github.com/realskk/tamago-unicode-escape/releases/download/v0.1.0/install-release.py
+python3 ~/tmp/codex/tue-install-release.py --emacs emacs
+#+end_src
+--emacsには使うEmacsの実行ファイルを指定する。--emacs-directoryで~/.emacs.d以外も指定できる。
+スクリプトはGitHub ReleaseからtarとSHA256SUMSを取得し、固定SHA256と照合する。
+別のEmacsでpackage.elへ導入・コンパイルし、新規プロセスで有効化/無効化を検証する。
+既存のtamago-unicode-escapeパッケージは上書きせず停止する。
+現用Emacs、init、辞書、同期stateには触れず、機能も自動有効化しない。
+インストール中のEmacsから辞書サーバー等への接続は禁止する。
+
+他の配置や手動導入では、同じReleaseのtamago-unicode-escape-0.1.0.tarとSHA256SUMSを取得・照合し、
+M-x package-install-fileでtarを指定する。コードは端末ごとに導入し、設定だけを共有する。
+通常利用ではload-pathへのソースの手動コピーを必要としない。MELPA等への登録は行っていない。
+
+* 有効化と表示設定
+パッケージ導入後、個人設定へ次を追加する。
+#+begin_src emacs-lisp
+(require 'tamago-unicode-escape)
+(setq tamago-unicode-escape-display-style 'unicode)
+(tamago-unicode-escape-mode 1)
+#+end_src
+既定値はunicode。候補をエスケープ表示にする場合はescapeを指定する。
+GUIと端末で変えたい場合は、利用者設定で明示的に次のように選べる。
+#+begin_src emacs-lisp
+(setq tamago-unicode-escape-display-style
+      (if (display-graphic-p) 'unicode 'escape))
+#+end_src
+パッケージ自身は端末を自動判別しない。一つのEmacs内で設定を共有する。
+設定変更・有効化・無効化の前に、入力を確定または取り消す。
+すでに起動しているEmacsではpackage-install-file等でpackageを認識した後、上の設定を評価できる。
+別プロセスで配置した場合、現用Emacsのpackage一覧は自動更新されないためpackage-initializeの再評価が必要。
+
+* 登録から確定まで
+Unicode文字列を選択し、wnn-sync-toroku-region、またはそれを呼ぶ個人の登録コマンドを使う。
+元のリージョンは変更せず、登録コピーだけをエスケープする。
+#+begin_example
+元表記:                 榊 + U+E0100 + 原
+辞書・同期用の表記:     <TUE1>榊<U+E0100>原</TUE1>
+unicode設定の候補:      元のUnicode表記
+escape設定の候補:       <TUE1>榊<U+E0100>原</TUE1>
+確定結果（どちらでも）: 元のUnicode表記
+
+元表記:                 𠮷野
+辞書・同期用の表記:     <TUE1><U+20BB7>野</TUE1>
+#+end_example
+保存表記と候補番号・辞書ID・語IDは表示のために変更しない。学習と同期も同じ保存表記を使う。
+非対応クライアントではエスケープ表記が表示・確定される。
+
+* 制限と無効化
+- エスケープを含む語の一文字確定、文節途中の確定、表記からの再変換は停止する。
+  文節境界での確定や読みからの再変換を使う。
+- 読みは従来のEUC範囲。Unicode対応は辞書の表記に対する拡張。
+- 登録前後とも255文字以下。エスケープによる長さ増加にも制限を適用する。
+- C0/C1制御文字、DEL、サロゲート、不正コードポイントは登録できない。
+- 確定結果はescape設定でもUnicodeなので、確定後の端末描画ずれはこの設定では解消しない。
+- サーバーの文字列長や品詞等の制限を緩和しない。孤立IVSの妥当性判定は行わない。
+
+無効化は入力を確定・取消しした後に実行する。
+#+begin_src emacs-lisp
+(tamago-unicode-escape-mode -1)
+#+end_src
+次回起動時の設定からもmode有効化を外す。削除は無効化後にM-x list-packagesから行える。
+辞書・同期記録のエスケープ表記は残し、自動で書き戻さない。
+
+* 開発・再実行
+#+begin_src sh
+emacs -Q --batch -l tests/codec-tests.el -f ert-run-tests-batch-and-exit
+emacs -Q --batch -l tests/lifecycle-tests.el -f ert-run-tests-batch-and-exit
+env TAMAGO_TEST_SOURCE=/absolute/path/to/tamago \
+  emacs -Q --batch -l tests/adapter-tests.el -f ert-run-tests-batch-and-exit
+python3 packaging/build-package.py --output ~/tmp/codex/tue-package-build
+python3 tests/run-package-check.py \
+  --archive ~/tmp/codex/tue-package-build/tamago-unicode-escape-0.1.0.tar \
+  --tamago-source /absolute/path/to/tamago
+#+end_src
+
+FreeBSDの/usr/local/bin/Wnn4/jserverと/usr/local/lib/wnn/ja_JP/dic/pubdic、package.elの
+Tamago-yakiとWnnSyncを利用する隔離統合試験も同梱する。
+#+begin_src sh
+python3 tests/run-freewnn-tests.py \
+  --archive ~/tmp/codex/tue-package-build/tamago-unicode-escape-0.1.0.tar
+#+end_src
+公開辞書をコピーし、新規ud、専用loopbackポート、別HOME/outboxだけで実行する。
+終了時に専用サーバーを停止し、元pubdicのハッシュ不変を照合する。通常のinitや辞書には接続しない。
+--interactive --ui gui --display-style unicodeで別Xウィンドウの試用もできる（起動元DISPLAYが必要）。
+--ui terminalは端末版。試用の終了はC-x C-c。専用サーバーの上限時間は30分。
+SSH越しの試験では--ssh-targetと、試験先のtests/serve-private-wnn.pyの絶対パスを--remote-helperで指定する。
+WSL側でjserverを動かす試験ではない。
+
+* 検証範囲
+codec8件、模擬adapter13件、遅延load1件、package導入と両load順序を確認。
+実FreeWnnで登録・両表示方式の候補選択・Unicode確定・学習、部分確定・取消し・undo/redo、
+別入力時の自動確定、読み再変換、文節伸縮/結合、buffer破棄、接続断後の同一操作ID回復を確認。
+基本統合・編集の7 ERTと、開発元の本体回帰64件を拡張無効/有効で各成功。
+開発元では隔離HTTPSの保存済み応答喪失・再送/重複防止・不一致応答拒否・別udへの適用も確認。
+このHTTPS試験では中央履歴の保存後、中央辞書適用は意図的に保留した。中央辞書適用完了の検証とは区別する。
+本リポジトリの統合試験はローカル辞書と同期操作適用までで、HTTPSサーバーfixtureは含めない。

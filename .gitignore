@@ -1,0 +1,5 @@
+*.elc
+*.eln
+__pycache__/
+*.pyc
+*~

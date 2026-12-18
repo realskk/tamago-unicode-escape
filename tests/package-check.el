@@ -1,0 +1,60 @@
+;;; package-check.el --- Check installed, compiled package -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(require 'package)
+(require 'ert)
+(setq user-emacs-directory (file-name-as-directory (getenv "TUE_PACKAGE_HOME"))
+      package-user-dir (expand-file-name "elpa" user-emacs-directory)
+      package-directory-list nil
+      package-archives nil
+      package-check-signature nil
+      package-native-compile nil)
+
+(defun tue-package-no-network (&rest _)
+  (error "Unexpected network access during package check"))
+(advice-add 'make-network-process :override #'tue-package-no-network)
+(advice-add 'open-network-stream :override #'tue-package-no-network)
+(package-initialize)
+
+(if (getenv "TUE_PACKAGE_ARCHIVE")
+    (progn
+      (package-install-file (getenv "TUE_PACKAGE_ARCHIVE"))
+      (princ "Installed into isolated package-user-dir\n"))
+  (ert-deftest tue-installed-package-lifecycle ()
+    (should (package-installed-p 'tamago-unicode-escape '(0 1 0)))
+    ;; 自動生成autoloadは登録だけ行い、拡張やTamagoを読み込まない。
+    (should (autoloadp (symbol-function 'tamago-unicode-escape-mode)))
+    (should-not (featurep 'tamago-unicode-escape))
+    (should-not (featurep 'egg))
+    (when (equal (getenv "TUE_PACKAGE_ORDER") "late")
+      (add-to-list 'load-path (getenv "TUE_TAMAGO_SOURCE"))
+      (require 'egg))
+    (let ((egg-loaded (featurep 'egg)))
+      (require 'tamago-unicode-escape)
+      (should (eq egg-loaded (featurep 'egg))))
+    (should (string-prefix-p
+             (file-truename package-user-dir)
+             (file-truename (symbol-file 'tamago-unicode-escape-mode))))
+    (should (string-suffix-p ".elc" (symbol-file 'tamago-unicode-escape-mode)))
+    (should-not tamago-unicode-escape-mode)
+    (should (eq tamago-unicode-escape-display-style 'unicode))
+    (tamago-unicode-escape-mode 1)
+    (when (equal (getenv "TUE_PACKAGE_ORDER") "early")
+      (should-not (featurep 'egg))
+      (add-to-list 'load-path (getenv "TUE_TAMAGO_SOURCE"))
+      (require 'egg))
+    (should (advice-member-p #'tamago-unicode-escape--commit-context
+                             'egg-decide-before-point))
+    (should-not (featurep 'wnn-sync))
+    (let* ((original (concat "榊" (string #xE0100) "原"))
+           (encoded (tamago-unicode-escape-encode original)))
+      (should (equal (tamago-unicode-escape--render encoded) original))
+      (setq tamago-unicode-escape-display-style 'escape)
+      (should (equal (tamago-unicode-escape--render encoded) encoded))
+      (let ((tamago-unicode-escape--commit t))
+        (should (equal (tamago-unicode-escape--converted encoded) original))))
+    (tamago-unicode-escape-mode -1)
+    (should-not (memq #'tamago-unicode-escape--install after-load-functions))
+    (dolist (entry tamago-unicode-escape--advice)
+      (should-not (advice-member-p (nth 2 entry) (car entry)))))
+  (ert-run-tests-batch-and-exit))
+;;; package-check.el ends here
